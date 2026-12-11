@@ -14,6 +14,7 @@ const DETAIL_FIELDS = {
   affiliations: 'affiliations',
   religion: 'religion',
   species: 'species',
+  voiceActor: 'voice_actor',
   bgColor: 'bg_color',
   bgImage: 'bg_image',
   history: 'history'
@@ -30,10 +31,11 @@ async function list({ q = '', role = '', element = '', creator = '' } = {}) {
 
   const search = String(q || '').trim();
   if (search) {
-    conditions.push(`(c.name ILIKE $${idx} OR c.description ILIKE $${idx + 1} OR u.username ILIKE $${idx + 2})`);
+    conditions.push(`(c.name ILIKE $${idx} OR u.username ILIKE $${idx + 1} OR c.species ILIKE $${idx + 2} OR c.element ILIKE $${idx + 3})`);
     const like = `%${search}%`;
-    params.push(like, like, like);
-    idx += 3;
+    const usernameLike = `%${search.replace(/^@+/, '')}%`;
+    params.push(like, usernameLike, like, like);
+    idx += 4;
   }
 
   if (role) {

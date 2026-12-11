@@ -11,7 +11,9 @@
 
 1. Ir a `SQL Editor` → New query
 2. Copiar todo el contenido de `supabase/schema.sql` y ejecutar
-3. Deberías ver las tablas `users`, `session`, `characters`, `character_images`, `character_facts`, `relations`
+3. Deberías ver las tablas `users`, `session`, `characters`, `character_images`, `character_facts`, `relations` y `character_votes`
+
+> Si el proyecto ya estaba creado antes, ejecuta en orden los archivos de `supabase/migrations/` que todavía no hayas aplicado. La migración `20261211_actor_voz_impresiones_votos.sql` agrega el actor de voz, las impresiones de relaciones y los likes/dislikes.
 
 ## 3) Configurar RLS para Storage (importante)
 

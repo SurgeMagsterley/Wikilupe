@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS characters (
   affiliations TEXT NOT NULL DEFAULT '',
   religion TEXT NOT NULL DEFAULT '',
   species TEXT NOT NULL DEFAULT '',
+  voice_actor TEXT NOT NULL DEFAULT '',
   bg_color TEXT NOT NULL DEFAULT '',
   bg_image TEXT NOT NULL DEFAULT '',
   history TEXT NOT NULL DEFAULT '',
@@ -91,6 +92,7 @@ CREATE TABLE IF NOT EXISTS relations (
   character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
   related_character_id INTEGER REFERENCES characters(id) ON DELETE CASCADE,
   external_name TEXT,
+  impression TEXT NOT NULL DEFAULT '',
   relation_type TEXT NOT NULL CHECK (relation_type IN ('familiar', 'amigo', 'conocido', 'pareja', 'casado')),
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
   CHECK (related_character_id IS NOT NULL OR (external_name IS NOT NULL AND TRIM(external_name) <> ''))
@@ -98,6 +100,17 @@ CREATE TABLE IF NOT EXISTS relations (
 
 CREATE INDEX IF NOT EXISTS idx_relations_character ON relations (character_id);
 CREATE INDEX IF NOT EXISTS idx_relations_related ON relations (related_character_id);
+
+CREATE TABLE IF NOT EXISTS character_votes (
+  id SERIAL PRIMARY KEY,
+  character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  value SMALLINT NOT NULL CHECK (value IN (1, -1)),
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+  UNIQUE (character_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_character_votes_character ON character_votes (character_id);
 
 CREATE TABLE IF NOT EXISTS timeline_events (
   id SERIAL PRIMARY KEY,

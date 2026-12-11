@@ -107,6 +107,12 @@
       </label>
 
       <label>
+        Actor de voz referente
+        <input type="text" name="voice_actor" value="<%= values.voiceActor %>" maxlength="50" placeholder="Ej: Yuuki Kaji, Cristina Hernández…">
+        <small class="hint">Máximo 50 caracteres. Se muestra en la información personal de la ficha.</small>
+      </label>
+
+      <label>
         Sexo / género
         <input type="text" name="gender" value="<%= values.gender %>" list="genderOptions" maxlength="40" placeholder="Ej: No binario">
       </label>
@@ -445,36 +451,56 @@
           <ul class="relation-list">
             <% group.items.forEach((relation) => { %>
               <li class="relation-item">
-                <% if (relation.related_character_id) { %>
-                  <a class="relation-person" href="/personajes/<%= relation.related_character_id %>">
-                    <span class="mini-avatar">
-                      <% if (relation.related_cover) { %>
-                        <img src="<%= getImageUrl(relation.related_cover) %>" alt="" loading="lazy">
-                      <% } else { %>
-                        <%= initials(relation.related_name) %>
-                      <% } %>
+                <div class="relation-item-head">
+                  <% if (relation.related_character_id) { %>
+                    <a class="relation-person" href="/personajes/<%= relation.related_character_id %>">
+                      <span class="mini-avatar">
+                        <% if (relation.related_cover) { %>
+                          <img src="<%= getImageUrl(relation.related_cover) %>" alt="" loading="lazy">
+                        <% } else { %>
+                          <%= initials(relation.related_name) %>
+                        <% } %>
+                      </span>
+                      <span class="relation-info">
+                        <strong><%= relation.related_name %></strong>
+                        <small>@<%= relation.related_username %> · <%= roleInfo(relation.related_role).label %></small>
+                      </span>
+                    </a>
+                  <% } else { %>
+                    <span class="relation-person">
+                      <span class="mini-avatar"><%= initials(relation.external_name) %></span>
+                      <span class="relation-info">
+                        <strong><%= relation.external_name %></strong>
+                        <small>Personaje externo</small>
+                      </span>
                     </span>
-                    <span class="relation-info">
-                      <strong><%= relation.related_name %></strong>
-                      <small>@<%= relation.related_username %> · <%= roleInfo(relation.related_role).label %></small>
-                    </span>
-                  </a>
-                <% } else { %>
-                  <span class="relation-person">
-                    <span class="mini-avatar"><%= initials(relation.external_name) %></span>
-                    <span class="relation-info">
-                      <strong><%= relation.external_name %></strong>
-                      <small>Personaje externo</small>
-                    </span>
-                  </span>
-                <% } %>
+                  <% } %>
+
+                  <form
+                    action="/personajes/<%= character.id %>/relaciones/<%= relation.id %>/eliminar"
+                    method="POST"
+                    data-confirm="¿Quitar esta relación del árbol?"
+                  >
+                    <button type="submit" class="icon-btn" aria-label="Eliminar relación" title="Eliminar relación">&times;</button>
+                  </form>
+                </div>
 
                 <form
-                  action="/personajes/<%= character.id %>/relaciones/<%= relation.id %>/eliminar"
+                  class="relation-impression-form"
+                  action="/personajes/<%= character.id %>/relaciones/<%= relation.id %>/impresion"
                   method="POST"
-                  data-confirm="¿Quitar esta relación del árbol?"
                 >
-                  <button type="submit" class="icon-btn" aria-label="Eliminar relación" title="Eliminar relación">&times;</button>
+                  <label class="relation-impression-field">
+                    <span class="sr-only">Impresión que tiene <%= character.name %> de este integrante</span>
+                    <input
+                      type="text"
+                      name="impression"
+                      value="<%= relation.impression || '' %>"
+                      maxlength="30"
+                      placeholder="Impresión del personaje (máx. 30)"
+                    >
+                  </label>
+                  <button type="submit" class="btn btn-ghost btn-sm">Guardar</button>
                 </form>
               </li>
             <% }) %>
@@ -519,6 +545,12 @@
         O nombre de un personaje externo
         <input type="text" name="external_name" maxlength="80" placeholder="Ej: Personaje que no está en WikiLupe">
         <small class="hint">Si eliges un personaje del sitio, este campo se ignora.</small>
+      </label>
+
+      <label>
+        Impresión sobre esta persona
+        <input type="text" name="impression" maxlength="30" placeholder="Ej: Le tiene cariño, desconfía…">
+        <small class="hint">Frase corta de hasta 30 caracteres que se mostrará en la ficha del personaje.</small>
       </label>
 
       <button type="submit" class="btn btn-secondary btn-block">Agregar al árbol</button>

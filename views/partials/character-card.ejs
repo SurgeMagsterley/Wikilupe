@@ -12,8 +12,12 @@
   const cardBgImage = character.bg_image || '';
   const coverUrl = cover ? getImageUrl(cover) : '';
   const bgUrl = cardBgImage ? getImageUrl(cardBgImage) : '';
+  const searchText = [character.name, character.username, character.username ? `@${character.username}` : '', character.species, character.element]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
 %>
-<article class="character-card<%= cardBgImage ? ' has-card-bg' : '' %>">
+<article class="character-card<%= cardBgImage ? ' has-card-bg' : '' %>" data-search="<%= searchText %>">
   <a class="card-cover" href="/personajes/<%= character.id %>" aria-label="Ver la ficha de <%= character.name %>" <%= bgUrl ? 'style="background-image: url(' + bgUrl + ')"' : '' %>>
     <% if (coverUrl) { %>
       <img src="<%= coverUrl %>" alt="Foto de <%= character.name %>" loading="lazy">

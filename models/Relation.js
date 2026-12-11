@@ -23,11 +23,21 @@ async function findById(id) {
   return result.rows[0] || null;
 }
 
-async function add(characterId, relationType, relatedCharacterId, externalName) {
+async function add(characterId, relationType, relatedCharacterId, externalName, impression) {
   await db.query(`
-    INSERT INTO relations (character_id, related_character_id, external_name, relation_type)
-    VALUES ($1, $2, $3, $4)
-  `, [characterId, relatedCharacterId || null, externalName || null, relationType]);
+    INSERT INTO relations (character_id, related_character_id, external_name, impression, relation_type)
+    VALUES ($1, $2, $3, $4, $5)
+  `, [characterId, relatedCharacterId || null, externalName || null, impression || '', relationType]);
+}
+
+async function updateImpression(id, characterId, impression) {
+  const result = await db.query(`
+    UPDATE relations
+    SET impression = $1
+    WHERE id = $2 AND character_id = $3
+    RETURNING id
+  `, [impression || '', id, characterId]);
+  return result.rows[0] || null;
 }
 
 async function remove(id, characterId) {
@@ -43,6 +53,7 @@ module.exports = {
   listByCharacter,
   findById,
   add,
+  updateImpression,
   remove,
   count
 };

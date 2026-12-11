@@ -1,5 +1,7 @@
 <%- include('../partials/head') %>
 
+<% const voteInfo = typeof votes !== 'undefined' ? votes : { likes: 0, dislikes: 0, myVote: 0 }; %>
+
 <nav class="breadcrumbs" aria-label="Migas de pan">
   <a href="/personajes">Personajes</a>
   <span>/</span>
@@ -31,6 +33,17 @@
             src="<%= getImageUrl(images[0].filename) %>"
             alt="Foto de <%= character.name %><%= images[0].nickname ? ' — ' + images[0].nickname : '' %>"
           >
+          <a
+            class="gallery-download"
+            id="galleryDownload"
+            href="<%= getImageUrl(images[0].filename) %>"
+            download="<%= character.name %><%= images[0].nickname ? ' - ' + images[0].nickname : '' %>"
+            data-filename="<%= character.name %><%= images[0].nickname ? ' - ' + images[0].nickname : '' %>"
+            aria-label="Descargar la imagen que se está mostrando"
+            title="Descargar esta imagen"
+          >
+            <span aria-hidden="true">⬇️</span> Descargar
+          </a>
           <span class="photo-caption" id="galleryCaption">
             <%= images[0].nickname || 'Sin apodo' %>
           </span>
@@ -44,6 +57,7 @@
                 class="gallery-thumb <%= index === 0 ? 'active' : '' %>"
                 data-src="<%= getImageUrl(image.filename) %>"
                 data-caption="<%= image.nickname || 'Sin apodo' %>"
+                data-filename="<%= character.name %><%= image.nickname ? ' - ' + image.nickname : '' %>"
                 aria-label="Ver foto <%= index + 1 %><%= image.nickname ? ': ' + image.nickname : '' %>"
               >
                 <img src="<%= getImageUrl(image.filename) %>" alt="" loading="lazy">
@@ -83,6 +97,48 @@
       <p class="character-description">
         <%= character.description || 'Este personaje todavía no tiene una descripción.' %>
       </p>
+
+      <div class="vote-bar" id="votos">
+        <form
+          class="vote-form"
+          action="/personajes/<%= character.id %>/voto"
+          method="POST"
+          data-vote-form
+          data-authenticated="<%= user ? 'true' : 'false' %>"
+        >
+          <button
+            type="submit"
+            name="value"
+            value="1"
+            class="vote-btn vote-like<%= voteInfo.myVote === 1 ? ' active' : '' %>"
+            data-vote="1"
+            aria-pressed="<%= voteInfo.myVote === 1 ? 'true' : 'false' %>"
+            title="<%= user ? 'Me gusta' : 'Inicia sesión para votar' %>"
+          >
+            <span class="vote-icon" aria-hidden="true">👍</span>
+            <span class="vote-label">Me gusta</span>
+            <span class="vote-count" data-vote-count="likes"><%= voteInfo.likes %></span>
+          </button>
+
+          <button
+            type="submit"
+            name="value"
+            value="-1"
+            class="vote-btn vote-dislike<%= voteInfo.myVote === -1 ? ' active' : '' %>"
+            data-vote="-1"
+            aria-pressed="<%= voteInfo.myVote === -1 ? 'true' : 'false' %>"
+            title="<%= user ? 'No me gusta' : 'Inicia sesión para votar' %>"
+          >
+            <span class="vote-icon" aria-hidden="true">👎</span>
+            <span class="vote-label">No me gusta</span>
+            <span class="vote-count" data-vote-count="dislikes"><%= voteInfo.dislikes %></span>
+          </button>
+        </form>
+
+        <% if (!user) { %>
+          <span class="vote-note">Inicia sesión para votar.</span>
+        <% } %>
+      </div>
 
       <dl class="meta-list">
         <div>
@@ -224,6 +280,64 @@
           </ul>
         <% } else { %>
           <p class="muted">Todavía no hay datos curiosos. El dueño o la administración pueden agregarlos editando la ficha.</p>
+        <% } %>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading compact-heading">
+          <h2>Árbol de relaciones</h2>
+          <span class="badge"><%= relationCount %></span>
+        </div>
+
+        <% if (relationCount) { %>
+          <div class="relation-showcase">
+            <% relationGroups.forEach((group) => { %>
+              <% if (group.items.length) { %>
+                <div class="relation-group">
+                  <h3><%= group.emoji %> <%= group.label %> <span class="count"><%= group.items.length %></span></h3>
+
+                  <ul class="relation-list">
+                    <% group.items.forEach((relation) => { %>
+                      <li class="relation-item relation-item-public">
+                        <% if (relation.related_character_id) { %>
+                          <a class="relation-person" href="/personajes/<%= relation.related_character_id %>">
+                            <span class="mini-avatar">
+                              <% if (relation.related_cover) { %>
+                                <img src="<%= getImageUrl(relation.related_cover) %>" alt="" loading="lazy">
+                              <% } else { %>
+                                <%= initials(relation.related_name) %>
+                              <% } %>
+                            </span>
+                            <span class="relation-info">
+                              <strong><%= relation.related_name %></strong>
+                              <small>@<%= relation.related_username %> · <%= roleInfo(relation.related_role).label %></small>
+                            </span>
+                          </a>
+                        <% } else { %>
+                          <span class="relation-person">
+                            <span class="mini-avatar"><%= initials(relation.external_name) %></span>
+                            <span class="relation-info">
+                              <strong><%= relation.external_name %></strong>
+                              <small>Personaje externo</small>
+                            </span>
+                          </span>
+                        <% } %>
+
+                        <% if (relation.impression) { %>
+                          <p class="relation-impression">
+                            <span class="relation-impression-label">Impresión</span>
+                            “<%= relation.impression %>”
+                          </p>
+                        <% } %>
+                      </li>
+                    <% }) %>
+                  </ul>
+                </div>
+              <% } %>
+            <% }) %>
+          </div>
+        <% } else { %>
+          <p class="muted">Este personaje todavía no tiene relaciones registradas.</p>
         <% } %>
       </section>
     </div>

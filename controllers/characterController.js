@@ -3,7 +3,7 @@ const Character = require('../models/Character');
 const CharacterImage = require('../models/CharacterImage');
 const Fact = require('../models/Fact');
 const Relation = require('../models/Relation');
-const User = require('../models/User');
+const CharacterVote = require('../models/CharacterVote');
 const { setFlash } = require('../middlewares/auth');
 const { cleanupUploads, removeFile, removeCharacterFiles } = require('../utils/files');
 const { clean, parseStats, parseFacts } = require('../utils/validation');
@@ -37,6 +37,7 @@ function emptyValues() {
     affiliations: '',
     religion: '',
     species: '',
+    voiceActor: '',
     bgColor: '',
     bgImage: '',
     history: '',
@@ -109,6 +110,7 @@ function collectValues(body) {
       affiliations: clean(body.affiliations, 400),
       religion: clean(body.religion, 60),
       species: clean(body.species, 60),
+      voiceActor: clean(body.voice_actor, 50),
       bgColor,
       bgImage: '',
       history: clean(body.history, 20000),
@@ -139,6 +141,7 @@ function valuesFromCharacter(character, images, facts) {
     affiliations: character.affiliations || '',
     religion: character.religion || '',
     species: character.species || '',
+    voiceActor: character.voice_actor || '',
     bgColor: character.bg_color || '',
     bgImage: character.bg_image || '',
     history: character.history || '',
@@ -231,10 +234,9 @@ async function index(req, res) {
     creator: clean(creatorQuery, 60)
   };
 
-  const [characters, countsRows, creators, total] = await Promise.all([
+  const [characters, countsRows, total] = await Promise.all([
     Character.list(filters),
     Character.countByRole(),
-    User.listUsernames(),
     Character.count()
   ]);
 
@@ -248,7 +250,6 @@ async function index(req, res) {
     characters,
     filters,
     counts,
-    creators,
     total
   });
 }
@@ -260,12 +261,14 @@ async function show(req, res) {
     return res.status(404).render('errors/404', { title: 'Personaje no encontrado' });
   }
 
-  const [images, facts, relations] = await Promise.all([
+  const [images, facts, relations, votes] = await Promise.all([
     CharacterImage.listByCharacter(character.id),
     Fact.listByCharacter(character.id),
-    Relation.listByCharacter(character.id)
+    Relation.listByCharacter(character.id),
+    CharacterVote.summary(character.id, req.user ? req.user.id : null)
   ]);
   const editable = canManage(req.user, character);
+  const relationGroups = groupRelations(relations);
 
   const stats = [
     { label: 'Ataque físico', icon: '⚔️', value: character.stat_physical_attack },
@@ -290,6 +293,7 @@ async function show(req, res) {
     { label: 'Estado civil', value: character.marital_status, icon: '💍' },
     { label: 'Estado vital', value: character.life_status, icon: '🫀' },
     { label: 'Religión', value: character.religion, icon: '🕊️' },
+    { label: 'Actor de voz referente', value: character.voice_actor, icon: '🎙️' },
     { label: 'Universo', value: character.universe, icon: '🌌' },
     { label: 'Afiliaciones', value: character.affiliations, icon: '🏛️' }
   ].filter((item) => item.value);
@@ -307,6 +311,8 @@ async function show(req, res) {
     stats,
     hasStats: stats.some((stat) => stat.value !== null && stat.value !== undefined),
     relationCount: relations.length,
+    relationGroups,
+    votes,
     editable,
     theme,
     heroColor: character.bg_color || theme.colors[0],
@@ -584,6 +590,7 @@ async function addRelation(req, res) {
 
   const relationType = clean(req.body.relation_type, 20);
   const externalName = clean(req.body.external_name, 80);
+  const impression = clean(req.body.impression, 30);
   const relatedId = Number(req.body.related_character_id);
 
   if (!RELATION_NAMES.includes(relationType)) {
@@ -624,8 +631,37 @@ async function addRelation(req, res) {
     return res.redirect(`/personajes/${character.id}/editar#relaciones`);
   }
 
-  await Relation.add(character.id, relationType, relatedCharacter ? relatedCharacter.id : null, externalName || null);
+  await Relation.add(
+    character.id,
+    relationType,
+    relatedCharacter ? relatedCharacter.id : null,
+    externalName || null,
+    impression
+  );
   setFlash(req, 'success', 'Relación agregada al árbol.');
+  return res.redirect(`/personajes/${character.id}/editar#relaciones`);
+}
+
+async function updateRelationImpression(req, res) {
+  const character = await Character.findById(req.params.id);
+
+  if (!character) {
+    return res.status(404).render('errors/404', { title: 'Personaje no encontrado' });
+  }
+
+  if (!canManage(req.user, character)) {
+    return res.status(403).render('errors/403', { title: 'Acceso denegado' });
+  }
+
+  const relation = await Relation.findById(req.params.relationId);
+  if (!relation || relation.character_id !== character.id) {
+    setFlash(req, 'error', 'Esa relación no existe.');
+    return res.redirect(`/personajes/${character.id}/editar#relaciones`);
+  }
+
+  const impression = clean(req.body.impression, 30);
+  await Relation.updateImpression(relation.id, character.id, impression);
+  setFlash(req, 'success', 'Impresión actualizada.');
   return res.redirect(`/personajes/${character.id}/editar#relaciones`);
 }
 
@@ -651,6 +687,37 @@ async function removeRelation(req, res) {
   return res.redirect(`/personajes/${character.id}/editar#relaciones`);
 }
 
+async function vote(req, res) {
+  const character = await Character.findById(req.params.id);
+  const wantsJson = String(req.get('accept') || '').includes('application/json');
+
+  if (!character) {
+    if (wantsJson) {
+      return res.status(404).json({ error: 'Personaje no encontrado.' });
+    }
+    return res.status(404).render('errors/404', { title: 'Personaje no encontrado' });
+  }
+
+  const value = Number(req.body.value);
+  if (value !== 1 && value !== -1) {
+    if (wantsJson) {
+      return res.status(400).json({ error: 'Voto no válido.' });
+    }
+    setFlash(req, 'error', 'Voto no válido.');
+    return res.redirect(`/personajes/${character.id}#votos`);
+  }
+
+  await CharacterVote.vote(character.id, req.user.id, value);
+  const summary = await CharacterVote.summary(character.id, req.user.id);
+
+  if (wantsJson) {
+    return res.json(summary);
+  }
+
+  setFlash(req, 'success', 'Tu voto quedó registrado.');
+  return res.redirect(`/personajes/${character.id}#votos`);
+}
+
 module.exports = {
   index,
   show,
@@ -660,6 +727,8 @@ module.exports = {
   update,
   destroy,
   addRelation,
+  updateRelationImpression,
   removeRelation,
+  vote,
   canManage
 };

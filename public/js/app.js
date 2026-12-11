@@ -189,9 +189,48 @@
     updateHint();
   }
 
+  // --- Buscador en vivo de personajes ----------------------------------
+  const characterSearch = document.getElementById('characterSearch');
+  const characterGrid = document.getElementById('characterGrid');
+  const characterEmptyState = document.getElementById('characterEmptyState');
+  const resultsCount = document.getElementById('resultsCount');
+  const resultsLabel = document.getElementById('resultsLabel');
+
+  if (characterSearch && characterGrid) {
+    const cards = Array.from(characterGrid.querySelectorAll('.character-card'));
+    const normalize = (value) => String(value || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+
+    const applyCharacterSearch = () => {
+      const tokens = normalize(characterSearch.value).split(/\s+/).filter(Boolean);
+      let visible = 0;
+
+      cards.forEach((card) => {
+        const haystack = normalize(card.getAttribute('data-search'));
+        const matches = tokens.every((token) => haystack.includes(token));
+        card.hidden = !matches;
+        if (matches) visible += 1;
+      });
+
+      characterGrid.hidden = visible === 0;
+      if (characterEmptyState) characterEmptyState.hidden = visible > 0;
+      if (resultsCount) resultsCount.textContent = String(visible);
+      if (resultsLabel) {
+        resultsLabel.textContent = visible === 1 ? 'personaje encontrado' : 'personajes encontrados';
+      }
+    };
+
+    characterSearch.addEventListener('input', applyCharacterSearch);
+    applyCharacterSearch();
+  }
+
   // --- Galería de la ficha ---------------------------------------------
   const galleryImage = document.getElementById('galleryImage');
   const galleryCaption = document.getElementById('galleryCaption');
+  const galleryDownload = document.getElementById('galleryDownload');
   const galleryThumbs = document.querySelectorAll('.gallery-thumb');
 
   galleryThumbs.forEach((thumb) => {
@@ -200,6 +239,7 @@
 
       const source = thumb.getAttribute('data-src');
       const caption = thumb.getAttribute('data-caption') || 'Sin apodo';
+      const filename = thumb.getAttribute('data-filename') || '';
 
       if (source) {
         galleryImage.src = source;
@@ -210,8 +250,112 @@
         galleryCaption.textContent = caption;
       }
 
+      if (galleryDownload) {
+        if (source) galleryDownload.href = source;
+        galleryDownload.setAttribute('download', filename);
+        galleryDownload.dataset.filename = filename;
+      }
+
       galleryThumbs.forEach((item) => item.classList.remove('active'));
       thumb.classList.add('active');
+    });
+  });
+
+  if (galleryDownload && galleryImage) {
+    galleryDownload.addEventListener('click', async (event) => {
+      const source = galleryImage.getAttribute('src');
+      if (!source) return;
+
+      event.preventDefault();
+
+      const safeBase = (galleryDownload.dataset.filename || 'imagen-personaje')
+        .replace(/[\\/:*?"<>|]+/g, '-')
+        .replace(/\s+/g, ' ')
+        .trim() || 'imagen-personaje';
+
+      try {
+        const response = await fetch(source, { mode: 'cors', credentials: 'omit' });
+        if (!response.ok) throw new Error('No se pudo descargar la imagen.');
+
+        const blob = await response.blob();
+        const knownExtensions = {
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+          'image/gif': 'gif'
+        };
+
+        let extension = knownExtensions[blob.type] || '';
+        if (!extension) {
+          try {
+            const url = new URL(source, window.location.href);
+            const match = url.pathname.match(/\.([a-z0-9]+)$/i);
+            extension = match ? match[1].toLowerCase() : 'jpg';
+          } catch (error) {
+            extension = 'jpg';
+          }
+        }
+
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = `${safeBase}.${extension}`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+      } catch (error) {
+        // Si el navegador bloquea la descarga directa, abrimos la imagen.
+        window.open(source, '_blank', 'noopener');
+      }
+    });
+  }
+
+  // --- Likes y dislikes ------------------------------------------------
+  document.querySelectorAll('[data-vote-form]').forEach((form) => {
+    if (form.getAttribute('data-authenticated') !== 'true') return;
+
+    form.addEventListener('submit', async (event) => {
+      const submitter = event.submitter || form.querySelector('.vote-btn.active');
+      if (!submitter || !submitter.value) return;
+
+      event.preventDefault();
+      if (form.dataset.busy === 'true') return;
+
+      form.dataset.busy = 'true';
+      const buttons = form.querySelectorAll('.vote-btn');
+      buttons.forEach((button) => { button.disabled = true; });
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            Accept: 'application/json'
+          },
+          body: new URLSearchParams({ value: submitter.value }).toString(),
+          credentials: 'same-origin'
+        });
+
+        if (!response.ok) throw new Error('No se pudo registrar el voto.');
+        const data = await response.json();
+
+        const likes = form.querySelector('[data-vote-count="likes"]');
+        const dislikes = form.querySelector('[data-vote-count="dislikes"]');
+        if (likes) likes.textContent = String(data.likes);
+        if (dislikes) dislikes.textContent = String(data.dislikes);
+
+        buttons.forEach((button) => {
+          const isActive = Number(button.getAttribute('data-vote')) === Number(data.myVote);
+          button.classList.toggle('active', isActive);
+          button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+      } catch (error) {
+        form.submit();
+      } finally {
+        buttons.forEach((button) => { button.disabled = false; });
+        form.dataset.busy = 'false';
+      }
     });
   });
 

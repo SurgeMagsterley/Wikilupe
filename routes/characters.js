@@ -19,6 +19,9 @@ router.post('/:id/editar', requireAuth, characterFormUpload, characterController
 router.post('/:id/eliminar', requireAuth, characterController.destroy);
 
 router.post('/:id/relaciones', requireAuth, characterController.addRelation);
+router.post('/:id/relaciones/:relationId/impresion', requireAuth, characterController.updateRelationImpression);
 router.post('/:id/relaciones/:relationId/eliminar', requireAuth, characterController.removeRelation);
+
+router.post('/:id/voto', requireAuth, characterController.vote);
 
 module.exports = router;
